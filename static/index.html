@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Drama AI Studio · 国内短剧推广 AI 自动剪辑后台</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo-dot"></span>
+      <div>
+        <h1>Drama AI Studio</h1>
+        <p>国内短剧推广 · 一次拆剧，无限裂变</p>
+      </div>
+    </div>
+    <div class="env-badges" id="envBadges">
+      <span class="badge">检测环境中...</span>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <h2>剧目素材库</h2>
+        <button class="btn btn-primary btn-sm" id="btnOpenCreateDrama">+ 新建剧目</button>
+      </div>
+      <div class="drama-list" id="dramaList">
+        <div class="empty-tip">暂无剧目，点击右上角新建</div>
+      </div>
+    </aside>
+
+    <section class="workspace">
+      <div class="empty-workspace" id="emptyWorkspace">
+        <h3>请先在左侧选择或新建一部短剧</h3>
+        <p>完整流程：上传分集视频 → Gemini 一键拆高光卡点/写解说词 → 批量生成去重投流成片</p>
+      </div>
+
+      <div class="workspace-content hidden" id="workspaceContent">
+        <div class="drama-banner">
+          <div>
+            <h2 id="currentDramaTitle"></h2>
+            <p id="currentDramaMeta"></p>
+          </div>
+          <div class="tabs">
+            <button class="tab active" data-tab="analyze">1. 分集与 AI 拆剧</button>
+            <button class="tab" data-tab="render">2. 批量剪辑台</button>
+            <button class="tab" data-tab="jobs">3. 任务与成片中心</button>
+          </div>
+        </div>
+
+        <div class="tab-panel" id="tab-analyze">
+          <div class="grid-2">
+            <div class="card">
+              <h3>上传分集原片</h3>
+              <form id="uploadEpisodeForm" class="form-row">
+                <label>
+                  集数
+                  <input type="number" id="episodeNo" min="1" value="1" required />
+                </label>
+                <label class="flex-1">
+                  选择视频文件 (MP4/MOV)
+                  <input type="file" id="episodeFile" accept="video/*" required />
+                </label>
+                <button type="submit" class="btn btn-primary">上传分集</button>
+              </form>
+              <div class="episode-list" id="episodeList"></div>
+            </div>
+
+            <div class="card">
+              <h3>Gemini 一键拆剧（一次解析，重复复用）</h3>
+              <p class="muted">
+                自动压制低码率代理片上传 Gemini，提取黄金 3 秒 Hook、高潮主线、断崖卡点与爽剧解说词。
+              </p>
+              <label class="block-label">
+                额外拆剧指令（可选）
+                <input type="text" id="customInstruction" placeholder="例如：重点突出女主打脸反派、标题更有悬念感" />
+              </label>
+              <label class="checkbox-label">
+                <input type="checkbox" id="useDemoFallback" checked />
+                未配置 GEMINI_API_KEY 时，自动生成演示拆剧方案（方便先跑通流程）
+              </label>
+              <div class="action-row">
+                <button class="btn btn-accent" id="btnRunAnalyze">开始 AI 拆剧</button>
+                <span class="status-text" id="analyzeStatus"></span>
+              </div>
+            </div>
+          </div>
+
+          <div class="card mt-16">
+            <div class="card-header">
+              <div>
+                <h3>拆剧方案 JSON（支持人工微调时间戳与爆款标题）</h3>
+                <span class="muted" id="planMeta">尚未拆剧</span>
+              </div>
+              <button class="btn btn-secondary" id="btnSavePlan">保存人工修改</button>
+            </div>
+            <textarea id="planEditor" rows="16" placeholder="点击上方「开始 AI 拆剧」后，这里会生成结构化剪辑方案..."></textarea>
+          </div>
+        </div>
+
+        <div class="tab-panel hidden" id="tab-render">
+          <div class="card">
+            <h3>批量裂变剪辑配置</h3>
+            <form id="batchRenderForm" class="form-grid">
+              <label>
+                剪辑模式
+                <select id="renderMode">
+                  <option value="plot_highlight">纯剧情高能卡点版（倒叙 Hook + 原声压缩 + 断崖卡点）</option>
+                  <option value="narration_mix">爽剧解说混剪版（TTS 爽剧配音 + 爆款 ASS 大字字幕）</option>
+                </select>
+              </label>
+
+              <label>
+                批量生成变体条数 (1~30)
+                <input type="number" id="variantCount" min="1" max="30" value="3" />
+              </label>
+
+              <label class="span-2">
+                片尾引导文案（留空则使用拆剧方案里的断崖 CTA）
+                <input type="text" id="renderCtaText" placeholder="例如：下一秒全场下跪！点击左下角看全集" />
+              </label>
+
+              <div class="checkbox-group span-2">
+                <label class="checkbox-label">
+                  <input type="checkbox" id="enableDedup" checked />
+                  开启国内平台自动去重（随机微变速 1.03~1.06x、微缩放、轻度调色）
+                </label>
+                <label class="checkbox-label">
+                  <input type="checkbox" id="showTopBanner" checked />
+                  顶部叠加金黄色爆款大标题栏
+                </label>
+                <label class="checkbox-label">
+                  <input type="checkbox" id="addCtaOutro" checked />
+                  片尾拼接 2.2 秒引导点击贴片 (CTA)
+                </label>
+              </div>
+
+              <div class="narration-options span-2 hidden" id="narrationOptions">
+                <label>
+                  解说配音音色 (Edge-TTS)
+                  <select id="ttsVoice">
+                    <option value="zh-CN-YunxiNeural">云希（男声·爆款爽剧解说推荐）</option>
+                    <option value="zh-CN-YunjianNeural">云健（男声·热血激昂解说）</option>
+                    <option value="zh-CN-XiaoxiaoNeural">晓晓（女声·情感虐恋解说）</option>
+                    <option value="zh-CN-XiaoyiNeural">晓伊（女声·轻快节奏解说）</option>
+                  </select>
+                </label>
+                <label>
+                  解说语速
+                  <select id="ttsRate">
+                    <option value="+8%">+8%（稳健）</option>
+                    <option value="+12%" selected>+12%（爽剧标准）</option>
+                    <option value="+18%">+18%（极速快节奏）</option>
+                  </select>
+                </label>
+                <label>
+                  保留原声音量 (0~1)
+                  <input type="number" id="origVolume" min="0" max="1" step="0.05" value="0.18" />
+                </label>
+              </div>
+
+              <div class="span-2 action-row">
+                <button type="submit" class="btn btn-primary">加入后台批量渲染队列</button>
+                <span class="status-text" id="renderSubmitStatus"></span>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <div class="tab-panel hidden" id="tab-jobs">
+          <div class="card">
+            <div class="card-header">
+              <h3>后台渲染队列与成片素材</h3>
+              <button class="btn btn-secondary btn-sm" id="btnRefreshJobs">刷新列表</button>
+            </div>
+            <div class="job-list" id="jobList"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="modal hidden" id="createDramaModal">
+    <div class="modal-card">
+      <h3>新建短剧项目</h3>
+      <form id="createDramaForm">
+        <label class="block-label">
+          剧目名称 *
+          <input type="text" id="newDramaTitle" required placeholder="例如：闪婚后千亿总裁天天哄我" />
+        </label>
+        <label class="block-label">
+          题材标签
+          <input type="text" id="newDramaGenre" value="都市逆袭" placeholder="如：都市逆袭 / 豪门虐恋 / 战神归来" />
+        </label>
+        <label class="block-label">
+          剧情简介（帮助 Gemini 更精准抓爽点）
+          <textarea id="newDramaDesc" rows="3" placeholder="简述主角身份反差、核心矛盾..."></textarea>
+        </label>
+        <label class="block-label">
+          默认片尾引导文案
+          <input type="text" id="newDramaCta" value="点击左下角看全集，结局太解气！" />
+        </label>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" id="btnCancelDrama">取消</button>
+          <button type="submit" class="btn btn-primary">创建剧目</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal hidden" id="previewModal">
+    <div class="modal-card preview-card">
+      <div class="card-header">
+        <h3 id="previewTitle">成片预览</h3>
+        <button class="btn btn-secondary btn-sm" id="btnClosePreview">关闭</button>
+      </div>
+      <video id="previewVideo" controls playsinline></video>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
